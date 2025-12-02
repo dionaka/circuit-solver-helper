@@ -1,0 +1,36 @@
+{
+  "manifest_version": 3,
+  "name": "Circuit Solver Helper",
+  "version": "1.0",
+  "description": "辅助校正和仿真电路图的浏览器插件",
+  "icons": {
+    "16": "static/icons/icon16.png",
+    "32": "static/icons/icon32.png",
+    "48": "static/icons/icon48.png",
+    "128": "static/icons/icon128.png"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "电路求解助手"
+  },
+  "permissions": [
+    "storage",
+    "activeTab",
+    "clipboardWrite"
+  ],
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["static/fabric.min.js", "content.js"],
+      "css": ["popup.css"]
+    }
+  ],
+  "web_accessible_resources": [{
+    "resources": ["static/*"],
+    "matches": ["<all_urls>"]
+  }],
+  "host_permissions": [
+    "http://localhost:3000/*",
+    "http://123.56.101.18:3000/*"
+  ]
+}

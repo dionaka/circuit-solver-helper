@@ -1,0 +1,88 @@
+﻿<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <title>Circuit Solver Helper</title>
+    <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>🔌 电路求解助手</h1>
+            <p>校正AI识别结果，获得精确计算</p>
+        </header>
+
+        <!-- 工具栏 -->
+        <div class="toolbar">
+            <div class="tool-group">
+                <button id="select-mode" class="tool-btn active" title="选择模式">↖️</button>
+                <button id="wire-mode" class="tool-btn" title="画线模式">📏</button>
+                <button id="wire-free-mode" class="tool-btn" title="自由连线">✏️</button>
+            </div>
+            
+            <div class="tool-group">
+                <button id="add-resistor" class="tool-btn" title="添加电阻">Ω</button>
+                <button id="add-capacitor" class="tool-btn" title="添加电容">⟁</button>
+                <button id="add-inductor" class="tool-btn" title="添加电感">⦾</button>
+                <button id="add-voltage" class="tool-btn" title="添加电压源">⚡</button>
+                <button id="add-ground" class="tool-btn" title="添加接地">⏚</button>
+            </div>
+
+            <div class="tool-group">
+                <button id="undo-action" class="tool-btn" title="撤回上一步操作">↩️</button>
+                <button id="clear-all" class="tool-btn danger" title="清空画布">🗑️</button>
+                <button id="zoom-in" class="tool-btn" title="放大">➕</button>
+                <button id="zoom-out" class="tool-btn" title="缩小">➖</button>
+            </div>
+        </div>
+
+        <!-- 画布区域 -->
+        <div class="canvas-container">
+            <canvas id="circuit-canvas" width="600" height="400"></canvas>
+        </div>
+
+        <!-- 元件参数面板 -->
+        <div class="property-panel" id="property-panel" style="display: none;">
+            <h3>元件参数</h3>
+            <div class="form-group">
+                <label for="comp-value">值:</label>
+                <input type="text" id="comp-value" placeholder="例如: 1kΩ, 10uF, 5V">
+            </div>
+            <div class="form-group">
+                <label for="comp-name">名称:</label>
+                <input type="text" id="comp-name" placeholder="例如: R1, C1, V1">
+            </div>
+            <button id="update-properties">更新参数</button>
+        </div>
+
+        <!-- 网表生成区域 -->
+        <div class="netlist-section">
+            <h3>SPICE 网表生成</h3>
+            <button id="generate-netlist" class="primary-btn">生成SPICE网表</button>
+            <textarea id="netlist-output" readonly placeholder="生成的SPICE网表将显示在这里..."></textarea>
+        </div>
+
+        <!-- 仿真控制 -->
+        <div class="simulation-section">
+            <h3>仿真计算</h3>
+            <select id="analysis-type">
+                <option value="op">直流工作点分析</option>
+                <option value="dc">直流扫描</option>
+                <option value="ac">交流分析</option>
+                <option value="tran">瞬态分析</option>
+            </select>
+            <button id="simulate" class="primary-btn">开始仿真</button>
+            <div id="simulation-result" class="result-area"></div>
+        </div>
+
+        <!-- 集成工具 -->
+        <div class="integration-section">
+            <button id="copy-to-ai" class="secondary-btn">📋 复制结果到AI对话</button>
+            <button id="load-template" class="secondary-btn">📁 加载电路模板</button>
+        </div>
+    </div>
+
+    <script src="static/fabric.min.js"></script>
+    <script src="popup.js"></script>
+</body>
+</html>
