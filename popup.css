@@ -81,7 +81,7 @@ header p {
     border: 2px dashed #ccc;
     border-radius: 5px;
     margin-bottom: 10px;
-    overflow: auto;
+    overflow: hidden;
     max-height: 400px;
 }
 

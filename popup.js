@@ -6,7 +6,7 @@ class CircuitSolver {
         this.selectedObject = null;
         this.nodeCounter = 0;
         this.components = new Map();
-        // 简单撤销栈
+        // 简单撤销栈（存储的是序列化后的字符串，避免对象被 Fabric 异步修改导致比较失效）
         this.history = [];
         this.isRestoring = false;
 
@@ -105,9 +105,6 @@ class CircuitSolver {
         let component;
         const position = { left: 100, top: 100 };
 
-        // 添加元件前先记录当前状态，便于撤销
-        this.saveHistory();
-
         switch(type) {
             case 'resistor':
                 component = this.createResistor(position);
@@ -126,12 +123,17 @@ class CircuitSolver {
                 break;
         }
 
-        this.canvas.add(component);
-        // 记录元件到组件表，便于后续连线与网表生成
+        // 先为元件分配一个稳定的 componentId 并写入组件表，
+        // 再把它加入画布并记录快照，确保历史中也包含正确的 ID
         const compId = this.components.size + 1;
         component.componentId = compId;
         this.components.set(compId, component);
+
+        this.canvas.add(component);
         this.canvas.setActiveObject(component);
+
+        // 添加元件完成后记录历史，便于单独撤销本次添加
+        this.saveHistory();
     }
 
     createResistor(position) {
@@ -177,7 +179,7 @@ class CircuitSolver {
         });
 
         resistor.set({
-            type: 'resistor',
+            componentType: 'resistor',
             value: '1k',
             name: `R${this.components.size + 1}`,
             node1: null,
@@ -235,7 +237,7 @@ class CircuitSolver {
         });
 
         capacitor.set({
-            type: 'capacitor',
+            componentType: 'capacitor',
             value: '1u',
             name: `C${this.components.size + 1}`,
             node1: null,
@@ -304,7 +306,7 @@ class CircuitSolver {
         });
 
         inductor.set({
-            type: 'inductor',
+            componentType: 'inductor',
             value: '1m',
             name: `L${this.components.size + 1}`,
             node1: null,
@@ -364,7 +366,7 @@ class CircuitSolver {
         });
 
         voltage.set({
-            type: 'voltage',
+            componentType: 'voltage',
             value: '5V',
             name: `V${this.components.size + 1}` ,
             node1: null,
@@ -409,7 +411,7 @@ class CircuitSolver {
         });
 
         ground.set({
-            type: 'ground',
+            componentType: 'ground',
             value: '0',
             name: `GND${this.components.size + 1}` ,
             node1: 0,
@@ -454,8 +456,6 @@ class CircuitSolver {
     }
 
     startWireDrawing(point) {
-        // 开始画线前记录当前状态，方便撤销
-        this.saveHistory();
         this.wireStartPoint = { x: point.x, y: point.y };
         this.tempWire = new fabric.Line([point.x, point.y, point.x, point.y], {
             stroke: '#333',
@@ -492,6 +492,9 @@ class CircuitSolver {
             // 将两端尝试吸附到最近的元件引脚，并记录连接关系
             this.attachLineEndpoint(this.tempWire, 'start', snappedStart);
             this.attachLineEndpoint(this.tempWire, 'end', snappedEnd);
+
+            // 直线绘制完成后记录历史，便于单独撤销这一条线
+            this.saveHistory();
         }
 
         this.tempWire = null;
@@ -582,6 +585,7 @@ class CircuitSolver {
         try {
             const json = this.canvas.toJSON([
                 'componentId',
+                'componentType',
                 'pins',
                 'type',
                 'value',
@@ -591,10 +595,16 @@ class CircuitSolver {
                 'startConnection',
                 'endConnection'
             ]);
-            this.history.push(json);
-            // 简单限制栈大小，避免无限增长
-            if (this.history.length > 50) {
-                this.history.shift();
+            // 将快照序列化为字符串，避免后续被 Fabric 的异步流程修改
+            const serialized = JSON.stringify(json);
+            const last = this.history[this.history.length - 1];
+            // 避免连续存入完全相同的快照，导致第一次撤销“看起来没效果”
+            if (last !== serialized) {
+                this.history.push(serialized);
+                // 简单限制栈大小，避免无限增长
+                if (this.history.length > 50) {
+                    this.history.shift();
+                }
             }
         } catch (e) {
             console.warn('保存历史状态失败:', e);
@@ -606,8 +616,9 @@ class CircuitSolver {
         this.components = new Map();
         const objects = this.canvas.getObjects() || [];
         objects.forEach(obj => {
-            const t = obj.get('type');
-            if (!t || t === 'line') return;
+            // 只把真正的“元件”（有 componentType 标记的对象）加入组件表；
+            // 直线（type === 'line'）、自由连线（type === 'path'）等都跳过
+            if (!obj.componentType) return;
             let id = obj.componentId;
             if (typeof id !== 'number') {
                 id = this.components.size + 1;
@@ -623,7 +634,9 @@ class CircuitSolver {
         if (this.history.length < 2) return;
         // 丢弃当前快照，回到上一个
         this.history.pop();
-        const snapshot = this.history[this.history.length - 1];
+        const serialized = this.history[this.history.length - 1];
+        if (!serialized) return;
+        const snapshot = JSON.parse(serialized);
         this.isRestoring = true;
         this.canvas.loadFromJSON(snapshot, () => {
             this.isRestoring = false;
@@ -649,7 +662,8 @@ class CircuitSolver {
 
     showPropertyPanel() {
         const panel = document.getElementById('property-panel');
-        if (this.selectedObject && this.selectedObject.type !== 'line') {
+        // 仅对“元件”（而不是连线、自由画线）展示参数面板
+        if (this.selectedObject && this.selectedObject.componentType) {
             document.getElementById('comp-value').value = this.selectedObject.get('value') || '';
             document.getElementById('comp-name').value = this.selectedObject.get('name') || '';
             panel.style.display = 'block';
@@ -664,11 +678,13 @@ class CircuitSolver {
 
     updateProperties() {
         if (this.selectedObject) {
+            // 更新参数前的状态已经在历史中，更新完成后再记录一次，便于参数修改可撤销
             this.selectedObject.set({
                 value: document.getElementById('comp-value').value,
                 name: document.getElementById('comp-name').value
             });
             this.canvas.requestRenderAll();
+            this.saveHistory();
         }
     }
 
@@ -678,11 +694,8 @@ class CircuitSolver {
         netlist.push('* ' + new Date().toLocaleString());
         netlist.push('');
 
-        // 1. 收集所有元件（非线段）
-        const components = this.canvas.getObjects().filter(obj => {
-            const t = obj.get('type');
-            return t && t !== 'line';
-        });
+        // 1. 收集所有元件（有 componentType 标记的对象）
+        const components = this.canvas.getObjects().filter(obj => !!obj.componentType);
 
         // 2. 并查集，用于根据连线把引脚归并到同一节点
         class UnionFind {
@@ -748,7 +761,7 @@ class CircuitSolver {
                 const key = pinKeyOf(component, pin.key);
                 const root = uf.find(key);
                 if (!rootToNode.has(root)) {
-                    if (component.get('type') === 'ground') {
+                    if (component.componentType === 'ground') {
                         rootToNode.set(root, 0); // 接地分量固定为 0 节点
                     } else {
                         rootToNode.set(root, nextNode++);
@@ -768,7 +781,7 @@ class CircuitSolver {
 
         // 6. 兜底：若还有未分配节点的元件，引脚各自给一个新节点，避免生成不合法网表
         components.forEach(component => {
-            const t = component.get('type');
+            const t = component.componentType;
             if (t === 'ground') {
                 if (typeof component.node1 !== 'number') {
                     component.node1 = 0;
@@ -785,7 +798,7 @@ class CircuitSolver {
 
         // 7. 按元件类型输出 SPICE 语句
         components.forEach((obj, index) => {
-            const type = obj.get('type');
+            const type = obj.componentType;
             const name = obj.get('name') || `${type[0].toUpperCase()}${index + 1}`;
             const value = obj.get('value') || '1k';
             let spiceLine = '';
@@ -887,13 +900,14 @@ class CircuitSolver {
 
     clearCanvas() {
         if (confirm('确定要清空画布吗？')) {
-            // 清空前记录历史状态，便于撤销
-            this.saveHistory();
             this.canvas.clear();
             this.components.clear();
             this.nodeCounter = 0;
             document.getElementById('netlist-output').value = '';
             document.getElementById('simulation-result').textContent = '';
+
+            // 清空操作完成后记录一次历史，便于将“清空画布”作为一个独立的撤销步骤
+            this.saveHistory();
         }
     }
 
